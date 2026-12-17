@@ -1,0 +1,136 @@
+diff --git a/scripts/build-webview.mjs b/scripts/build-webview.mjs
+index d2f0cd0..8a445e8 100644
+--- a/scripts/build-webview.mjs
++++ b/scripts/build-webview.mjs
+@@ -39,6 +39,7 @@ const entries = {
+     'bridges/file-handoff.ts': 'file-handoff.js',
+     'bridges/skills.ts': 'skills.js',
+     'bridges/quick-ask.ts': 'quick-ask.js',
++    'bridges/graphite.ts': 'graphite.js',
+     'bridges/theme-reporter.ts': 'theme-reporter.js',
+     'bridges/spellcheck-off.ts': 'spellcheck-off.js',
+     // Loaded by the local pages in static/.
+diff --git a/src-tauri/src/main_window.rs b/src-tauri/src/main_window.rs
+index 5fbf6d7..e46d3a3 100644
+--- a/src-tauri/src/main_window.rs
++++ b/src-tauri/src/main_window.rs
+@@ -45,7 +45,7 @@ pub fn build(app: &App) -> tauri::Result<WebviewWindow> {
+     #[cfg(feature = "e2e-webdriver")]
+     let window = window.incognito(true);
+     let window = window
+-        .title("Lumo: Your Private AI Assistant")
++        .title("Lumo")
+         .general_autofill_enabled(false)
+         .visible(crate::e2e_testing_enabled())
+         .inner_size(1200.0, 800.0)
+@@ -66,6 +66,7 @@ pub fn build(app: &App) -> tauri::Result<WebviewWindow> {
+         .initialization_script(include_str!("../dist/scripts/download-feedback.js"))
+         .initialization_script(include_str!("../dist/scripts/file-handoff.js"))
+         .initialization_script(include_str!("../dist/scripts/theme-reporter.js"))
++        .initialization_script(include_str!("../dist/scripts/graphite.js"))
+         .initialization_script(include_str!("../dist/scripts/spellcheck-off.js"))
+         .on_download(downloads::on_download)
+         .disable_drag_drop_handler()
+diff --git a/src-tauri/src/tray.rs b/src-tauri/src/tray.rs
+index 799ba3d..d570cb5 100644
+--- a/src-tauri/src/tray.rs
++++ b/src-tauri/src/tray.rs
+@@ -93,6 +93,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
+         .ok_or(tauri::Error::WindowNotFound)?
+         .set_menu(app_menu)?;
+ 
++    #[cfg(windows)]
++    app.get_webview_window(main_window::LABEL).ok_or(tauri::Error::WindowNotFound)?.hide_menu()?;
+     let menu = Menu::with_items(
+         app,
+         &[
+diff --git a/webview/bridges/graphite.ts b/webview/bridges/graphite.ts
+new file mode 100644
+--- /dev/null
++++ b/webview/bridges/graphite.ts
+@@ -0,0 +1,85 @@
++export {};
++
++if (window.top === window && location.origin === 'https://lumo.proton.me') {
++  const install = () => {
++    const sheet = new CSSStyleSheet();
++    sheet.replaceSync(`
++      html:has(#lumo-dark-theme), html:has(#lumo-dark-theme) :is(body,.ui-standard,.lumo-ui) {
++        --text-norm: #c0c0c0;
++        --text-weak: #aaa;
++        --background-norm: #1e1e1e;
++        --background-weak: #191919;
++        --lumo-glyph: #c0c0c0;
++        --lumo-glyph-mid: #bcbcbc;
++        --lumo-glyph-low: #a4a4a4;
++        --lumo-page: #1e1e1e;
++        --lumo-panel: #191919;
++        --lumo-panel-elevated: #282828;
++        --lumo-control-border-focus: #adc5b1;
++        --lumo-glyph-brand: #a9c5af;
++        --lumo-glyph-brand-mid: #b4cdb9;
++        --lumo-glyph-brand-strong: #c1d9c6;
++        --lumo-glyph-brand-text: #bdd8c2;
++        --lumo-control-brand-fill: #42644e;
++        --lumo-control-brand-fill-mid: #375640;
++        --lumo-control-brand-fill-strong: #304b38;
++      }
++      html:has(#lumo-dark-theme) .main-container-component { background-color: #1e1e1e; }
++      html:has(#lumo-dark-theme) .lumo-welcome-section :is(h1,h2,h3) { color: #b9b9b9; }
++      html:has(#lumo-dark-theme) .main-container-component .lumo--onboarding-pill,
++      html:has(#lumo-dark-theme) .main-container-component .lumo--onboarding-pill > :is(span,svg) {
++        color: #b4b4b4 !important;
++      }
++      .lumo-sidebar-header .lumo-logo-link img, .lumo-sidebar-mobile-header-logo { filter: grayscale(1); }
++      .lumo-sidebar-header .tier-tag, .lumo-welcome-section .lumo-cat-animation,
++      .main-container-component ul.unstyled:has(>li>a[href="https://proton.me"],>li>a[href="https://proton.me/"]) { display:none !important }
++      html:has(#lumo-dark-theme) .main-container-component .lumo-input-container:not(.ghost-mode) {
++        box-shadow:none; border-radius:1.15rem; outline-color:transparent;
++      }
++      html:has(#lumo-dark-theme) .main-container-component .lumo-input-container:not(.ghost-mode):focus-within {
++        outline:1px solid #676e69;
++      }
++      @media(min-width: 62rem) {
++        .lumo-sidebar-container.sidebar--large-screen-expanded { --lumo-sidebar-expanded-width:17rem; }
++        .lumo-sidebar-container .sidebar-top .sidebar-item { padding-inline:.5rem; gap:.45rem; }
++        .lumo-sidebar-container .sidebar-top .sidebar-item-main-action { gap:.5rem; }
++        .lumo-sidebar-container .sidebar-top .sidebar-item-label { font-size:.875rem; }
++        .sidebar-top .sidebar-item-shortcut { display:none; }
++        .main-container-component .main-container-content { --lg-max-w-custom:49rem !important; }
++        .main-container-component .lumo-welcome-section { align-items:flex-start; padding-inline:2rem; }
++        .main-container-component .lumo-welcome-section > h1 { text-align:start; font-size:1.8rem; font-weight:400; }
++      }
++    `);
++    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
++    const labels = new Map([
++      ['Scheduled','Naplánováno'], ['Library','Knihovna'], ['Customize','Přizpůsobení'],
++      ['All chats','Všechny chaty'], ['Projects','Projekty'], ['Recent','Nedávné'],
++      ['No projects yet','Zatím žádné projekty'], ['No scheduled tasks yet.','Zatím žádné naplánované úlohy.'],
++      ['No favorites yet. Star a chat to find it here quickly.','Zatím tu nic není. Oblíbený chat označ hvězdičkou.']
++    ]);
++    const selectors = '.sidebar-section:not(.sidebar-bottom) :is(.sidebar-item-label,.sidebar-item-text), .collapsible-section--title, div.px-3.py-2.lumo-color-glyph-mid';
++    const decorate = (sidebar: Element) => {
++      if (!document.documentElement.lang.startsWith('cs') && !sidebar.querySelector('.sidebar-top')?.textContent?.includes('Nová konverzace')) return;
++      sidebar.querySelectorAll(selectors).forEach(el=>{
++        if(el.closest('a, .chat-history-list, [contenteditable], [role="listitem"]')) return;
++        el.childNodes.forEach(n=>{
++          if(n.nodeType!==Node.TEXT_NODE) return;
++          const translated=labels.get(n.nodeValue?.trim() ?? '');
++          if(translated) n.nodeValue=translated;
++        });
++      });
++    };
++    let current: Element|null=null;
++    const nav=new MutationObserver(()=>{if(current) decorate(current);});
++    const bind=()=>{
++      if(current?.isConnected) return;
++      nav.disconnect();
++      current=document.querySelector('.lumo-sidebar-container');
++      if(current){ decorate(current); nav.observe(current,{childList:true,subtree:true}); }
++    };
++    bind();
++    new MutationObserver(bind).observe(document.body,{childList:true,subtree:true});
++  };
++  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install, { once: true });
++  else install();
++}
